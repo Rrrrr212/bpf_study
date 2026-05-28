@@ -2,16 +2,27 @@
 from bcc import BPF
 
 prog = """
+#include <uapi/linux/limits.h>
 #include <linux/sched.h>
 
 int trace_syscall_open(struct pt_regs *ctx, const char __user *filename, int flags) {
     u32 pid = bpf_get_current_pid_tgid() >> 32;
     u32 uid = bpf_get_current_uid_gid();
-    
+
     char comm[TASK_COMM_LEN];
+    char fname[NAME_MAX] = {};
+
     bpf_get_current_comm(&comm, sizeof(comm));
-    
-    bpf_trace_printk("%d [%s]\\n", pid, filename);
+
+    if (!filename) {
+        bpf_trace_printk("%d [%s]\\n", pid, comm);
+        bpf_trace_printk("filename=<null>\\n");
+        return 0;
+    }
+
+    bpf_probe_read_user_str(&fname, sizeof(fname), filename);
+    bpf_trace_printk("%d [%s]\\n", pid, comm);
+    bpf_trace_printk("filename=%s\\n", fname);
     return 0;
 }
 """
